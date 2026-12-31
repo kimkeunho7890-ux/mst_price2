@@ -274,8 +274,11 @@
 <div id="app"></div>
 
 <script>
-const PLAN_LIST = ["130군","115군","105군","95군","85군","75군","70군","61군","55군","47군","44군","37군","33군","33군미만"];
+const PLAN_LIST = ["125군","115군","105군","95군","85군","75군","70군","61군","55군","47군","44군","37군","33군","33군미만"];
 function planColKey(planLabel){ return planLabel === "33군미만" ? "전요금제" : planLabel; }
+// 130군 → 125군으로 이름이 바뀌었다. 단가표 CSV 헤더·요금제매칭 파일에 130군/125군이 섞여 있어도 같은 군으로 인식한다.
+const PLAN_ALIAS = { "125군": "130군", "130군": "125군" };
+function normalizePlanName(text){ return String(text || "").replace(/130군/g, "125군"); }
 const GUBUN_LIST = ["A","B","C","D","E","C1","D1","E1"];
 const PRICE_DATASET_LIMIT = 7;
 const MAIN_TABS = [
@@ -973,8 +976,10 @@ function matchesScopeToken(scope, type, suffix){
 }
 
 function getColValue(dataset, row, prefix, type, planLabel, suffix){
-  const colName = prefix + type + planColKey(planLabel) + suffix;
-  const idx = dataset.nameToIndex[colName];
+  let idx = dataset.nameToIndex[prefix + type + planColKey(planLabel) + suffix];
+  if(idx === undefined && PLAN_ALIAS[planLabel]){
+    idx = dataset.nameToIndex[prefix + type + PLAN_ALIAS[planLabel] + suffix];
+  }
   if(idx === undefined) return null;
   const raw = row[idx];
   if(raw === undefined || raw === "" || raw === null) return null;
@@ -1890,16 +1895,18 @@ function mapGroupToPlan(groupRaw){
   const g = (groupRaw || "").trim();
   if(!g) return null;
   if(/^28군/.test(g)) return "33군미만";
-  const base = g.replace(/_(시니어|주니어)$/, "");
+  const base = normalizePlanName(g.replace(/_(시니어|주니어)$/, ""));
   return PLAN_LIST.includes(base) ? base : null;
 }
 
 function renderGroupingResultsBody(){
   const q = state.groupingQuery.trim().toLowerCase();
+  const qn = normalizePlanName(q);
   const matches = q
     ? state.groupingRows.filter(r =>
         (r["요금제명"] || "").toLowerCase().includes(q) ||
-        (r["요금제군"] || "").toLowerCase().includes(q)
+        (r["요금제군"] || "").toLowerCase().includes(q) ||
+        normalizePlanName(r["요금제군"]).toLowerCase().includes(qn)
       ).slice(0, 100)
     : [];
   return `
@@ -1908,7 +1915,7 @@ function renderGroupingResultsBody(){
     <table>
       <thead><tr><th>요금제명</th><th>요금제군</th></tr></thead>
       <tbody>
-        ${matches.map(r => `<tr class="grouping-row" data-group="${r["요금제군"] || ""}"><td style="text-align:left">${r["요금제명"] || ""}</td><td>${r["요금제군"] || ""}</td></tr>`).join("")}
+        ${matches.map(r => `<tr class="grouping-row" data-group="${normalizePlanName(r["요금제군"])}"><td style="text-align:left">${r["요금제명"] || ""}</td><td>${normalizePlanName(r["요금제군"])}</td></tr>`).join("")}
       </tbody>
     </table>`}
   `;
@@ -1922,9 +1929,9 @@ function renderGroupingModal(){
           <h1>요금제 찾기</h1>
           <button class="btn btn-ghost" id="groupingCloseBtn">닫기</button>
         </div>
-        <p class="sub">요금제명 또는 요금제군(예: 130군)으로 검색하세요. 행을 클릭하면 해당 요금제군이 바로 선택됩니다.</p>
+        <p class="sub">요금제명 또는 요금제군(예: 125군)으로 검색하세요. 행을 클릭하면 해당 요금제군이 바로 선택됩니다.</p>
         <div class="field">
-          <input type="text" id="groupingInput" placeholder="예: 구글원 플러스플랜130 또는 130군" value="${state.groupingQuery}" />
+          <input type="text" id="groupingInput" placeholder="예: 구글원 플러스플랜130 또는 125군" value="${state.groupingQuery}" />
         </div>
         <div id="groupingResultsBody">${renderGroupingResultsBody()}</div>
       </div>
